@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tegirmon daftari</title>
+<meta name="claude:search" content="Tegirmon uchun hisob tizimi. Don qabuli, un va kepak miqdori, xizmat haqi, qarzlar va xarajatlar yuritiladi. Flour mill ledger.">
+<style>
+:root{--bg:#eef0ec;--card:#fff;--ink:#22261f;--mut:#646b5f;--line:#cfd4c9;--acc:#c8102e;--on:#fff;--bad:#a52f22;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#191c17;--card:#23271f;--ink:#eceee7;--mut:#a3aa9b;--line:#3c4236;--acc:#ff6675;--on:#2b0006;--bad:#ff8c7c;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#191c17;--card:#23271f;--ink:#eceee7;--mut:#a3aa9b;--line:#3c4236;--acc:#ff6675;--on:#2b0006;--bad:#ff8c7c;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font:700 1.7rem Georgia,serif;margin:4px 0 12px}
+.sum{display:grid;grid-template-columns:1fr 1fr;border-block:3px double var(--line);margin-bottom:14px}
+.sum div{padding:8px 4px}.sum b{display:block;font-size:1.2rem}.sum span,small{color:var(--mut)}
+nav{display:flex;gap:4px;margin-bottom:12px;flex-wrap:wrap}
+button{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button.on,.main{background:var(--acc);color:var(--on);border-color:var(--acc)}
+label{display:block;margin-bottom:9px}
+select,input,textarea{display:block;width:100%;font:inherit;padding:9px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.row{background:var(--card);border-bottom:1px solid var(--line);padding:10px;display:flex;justify-content:space-between;gap:8px}
+.bad{color:var(--bad)}.acts{display:flex;flex-direction:column;gap:4px}
+h1{background:var(--acc);color:var(--on);padding:18px 16px;border-radius:14px}
+.sum{gap:8px;border:0}.sum div{background:var(--card);border-radius:12px;border-left:4px solid var(--acc);padding:10px}
+nav button{border-radius:20px}input,select,textarea,.main{border-radius:10px}.main{width:100%;padding:12px;font-weight:700}
+.row{border:1px solid var(--line);border-radius:12px;margin-bottom:8px}
+#gate{max-width:360px;margin:auto;padding:12vh 16px}#gate h2{font:700 2rem Georgia,serif;color:var(--acc);margin:0 0 4px}
+.call{display:inline-block;padding:7px 12px;margin:2px 4px;border-radius:10px;background:#157f3b;text-decoration:none}.tel{display:flex;gap:8px;align-items:flex-end}.tel label{flex:1}.tel .call{margin:0 0 9px}
+.row[hidden]{display:none}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}.grid div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:700;background:var(--card);border:2px solid var(--line);border-radius:10px}.grid .now{background:var(--acc);color:var(--on);border-color:var(--acc)}
+</style></head><body><div id="gate"></div><main hidden>
+<h1>Tegirmon daftari</h1>
+<p><button id="out">Chiqish</button></p>
+<div class="sum" id="sum"></div>
+<nav id="nav"></nav>
+<section id="view"></section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const K='tegirmon1';
+const T={oq:'Oq',uzb:'O‘zbekiston',vish:'Vishshi',yorma:'Yorma'},G=['Bug‘doy','Makka'];
+let d={orders:[],costs:[],set:{price:500,flour:75,bran:22}},per='Bugun';
+function fix(){const s=d.set;if(s.price!==undefined){d.set={};for(const t in T)d.set[t]={p:s.price,u:s.flour,k:s.bran}}
+if(!d.v2){const P={oq:[70,30],uzb:[84,16],vish:[65,35],yorma:[0,100]};for(const t in P)d.set[t]={p:(d.set[t]||d.set.oq).p,u:P[t][0],k:P[t][1]};d.v2=1}
+for(const c of d.costs)c.grain=c.grain||G[0];
+const c={};for(const o of d.orders){o.grain=o.grain||G[0];o.no=o.no||(c[o.grain]||0)+1;c[o.grain]=Math.max(o.no,c[o.grain]||0)}}
+let cur=G[0];
+fix();
+let tab='Qabul',note='';
+const $=id=>document.getElementById(id);
+let db=null,chain=Promise.resolve(),sSet='',seq=0;
+const sent={orders:new Map,costs:new Map};
+const mk=()=>Date.now()+'-'+String(seq++).padStart(5,'0')+Math.random().toString(36).slice(2,5);
+const q=f=>{f().catch(()=>{note='Oxirgi o‘zgarish bazaga saqlanmadi. Internetni tekshirib, sahifani qayta oching.';draw()})};
+function save(){if(!db)return;
+for(const col of ['orders','costs']){const seen=new Set;
+for(const x of d[col]){x.id=x.id||mk();seen.add(x.id);const j=JSON.stringify(x);if(sent[col].get(x.id)!==j){sent[col].set(x.id,j);q(()=>db.doc(col+'/'+x.id).set(JSON.parse(j)))}}
+for(const id of [...sent[col].keys()])if(!seen.has(id)){sent[col].delete(id);q(()=>db.doc(col+'/'+id).delete())}}
+const t=JSON.stringify(d.set);if(t!==sSet){sSet=t;q(()=>db.doc('meta/settings').set({set:JSON.parse(t)}))}}
+function take(col,snap){const a=snap.docs.map(x=>({...x.data()})).sort((x,y)=>x.id<y.id?-1:1);d[col]=a;sent[col]=new Map(a.map(x=>[x.id,JSON.stringify(x)]))}
+function redraw(){if(tab=='Qabul'||tab=='Sozlama')return;const keep=['q','what','cs'].map(id=>[id,$(id)?.value]);draw();for(const [id,val] of keep)if(val&&$(id)){$(id).value=val;$(id).dispatchEvent(new Event('input',{bubbles:true}))}}
+const n=x=>Math.round(x).toLocaleString('ru-RU');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('ru-RU');
+const inp=(id,t,type='text',v='')=>`<label>${t}<input id="${id}" type="${type}" value="${esc(v)}" ${type=='number'?'min="0" inputmode="decimal"':''}></label>`;
+const num=t=>String(t||'').replace(/[^+\d]/g,'');
+const call=t=>num(t)?`<a class="call" href="tel:${num(t)}" target="_blank" aria-label="Qo‘ng‘iroq qilish">📞</a>`:'';
+document.addEventListener('input',e=>{if(e.target.id=='tel'){const a=$('callq'),t=num(e.target.value);if(t.length==13)a.href='tel:'+t;else a.removeAttribute('href')}});
+document.addEventListener('click',e=>{const a=e.target.closest('a.call');if(!a||!a.getAttribute('href'))return;const t=a.getAttribute('href').slice(4);try{navigator.clipboard.writeText(t).catch(()=>{})}catch(x){}let m=$('tnum');if(!m){m=document.createElement('span');m.id='tnum'}m.textContent=' '+t;a.after(m)});
+document.addEventListener('input',e=>{if(e.target.id!='q')return;const q=e.target.value.trim().toLowerCase();for(const r of document.querySelectorAll('.row[data-q]'))r.hidden=/^\d{1,3}$/.test(q)?r.dataset.no!==q:!r.dataset.q.toLowerCase().includes(q)});
+document.addEventListener('input',e=>{if(e.target.id!='tel')return;const val=e.target.value;let g=val.replace(/\D/g,'');if(val.startsWith('+')&&'998'.startsWith(g))g='';else if(g.startsWith('998')&&(val.startsWith('+')||g.length>9))g=g.slice(3);g=g.slice(0,9);e.target.value='+998-'+[g.slice(0,2),g.slice(2,5),g.slice(5,7),g.slice(7)].filter(Boolean).join('-')});
+const btn=(a,t,c='')=>`<button class="${c}" data-a="${a}">${t}</button>`;
+function ext(){const x=d.set._x||{};Object.assign(T,x.types);G.splice(2,G.length,...(x.grains||[]))}
+function draw(){ext();
+const O=d.orders,sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+const M=O.filter(o=>o.grain==cur),C=d.costs.filter(c=>c.grain==cur),paid=sum(M,o=>o.paid),cost=sum(C,c=>c.sum);
+$('sum').innerHTML=[['Qabul qilingan don',n(sum(M,o=>o.kg))+' kg'],['Tushgan pul',n(paid)+' so‘m'],['Qarzlar',n(sum(M,o=>o.fee-o.paid))+' so‘m'],['Foyda (tushum − xarajat)',n(paid-cost)+' so‘m']].map(a=>`<div><span>${a[0]}</span><b>${a[1]}</b></div>`).join('');
+$('nav').innerHTML='<div style="display:flex;flex-wrap:wrap;gap:8px;width:100%">'+G.map(x=>`<button class="${x==cur?'on':''}" style="flex:1;padding:16px;font-weight:700" data-a="g:${x}">${x}</button>`).join('')+'</div>'+['Qabul','Tablo','Navbat','Ro‘yxat','Qarzlar','Arxiv','Xarajat','Hisobot','Sozlama'].map(t=>btn('tab:'+t,t,t==tab?'on':'')).join('');
+let h=note?`<p class="bad">${note}</p>`:'';
+if(tab=='Qabul')h+=inp('ism','Ism')+'<div class="tel">'+inp('tel','Telefon raqami','tel','+998-')+'<a class="call" id="callq" target="_blank" aria-label="Qo‘ng‘iroq qilish">📞</a></div>'+inp('kg','Miqdori, kg','number')+'<p id="calc" style="font-size:1.2rem;font-weight:700;color:var(--acc)">Xizmat haqi: 0 so‘m</p>'+`<label>Mahsulot turi<select id="type">${Object.entries(T).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></label>`+inp('un','Un chiqishi, %','number',d.set.oq.u)+inp('kp','Kepak chiqishi, %','number',d.set.oq.k)+inp('pay','Hozir to‘lagani, so‘m','number')+btn('add','Qabulni saqlash','main');
+if(['Navbat','Ro‘yxat','Qarzlar','Arxiv'].includes(tab))h+=inp('q','Qidirish: raqami, ismi yoki telefoni','search');
+if(tab=='Tablo'){const Q=O.map((o,i)=>[o,i]).filter(([o])=>o.grain==cur&&o.st!='t'&&o.st!='o').sort((a,b)=>a[0].no-b[0].no);
+h+=Q.length?`<p>Navbati keldi: <b>${Q[0][0].no}-raqam</b>, ${esc(Q[0][0].name)}</p><div class="grid">${Q.map(([o],j)=>`<div class="${j?'':'now'}">${o.no}</div>`).join('')}</div>`+btn('ready:'+Q[0][1],'✅ '+Q[0][0].no+'-raqam tayyor','main'):'<p>Navbatda hech kim yo‘q.</p>'}
+if(tab=='Navbat')h+=O.map((o,i)=>[o,i]).filter(([o])=>o.grain==cur&&o.st!='o').reverse().map(([o,i])=>`<div class="row" data-no="${o.no}" data-q="${esc(o.name+' '+(o.tel||''))}"><div><b>${o.no}. ${esc(o.name)}</b> ${call(o.tel)}<br><small>Keldi: ${esc(o.date)} ${esc(o.time||'')}, ${n(o.kg)} kg</small><br>${o.type?'Turi: '+esc(T[o.type])+'<br>':''}Un ${n(o.flour/o.kg*100)}% (${n(o.flour)} kg), kepak ${n(o.bran/o.kg*100)}% (${n(o.bran)} kg)<br>Narxi: <b>${n(o.fee)} so‘m</b> ${o.fee>o.paid?`<span class="bad">Qarz ${n(o.fee-o.paid)}</span>`:'(to‘langan)'}<br><b class="${o.st=='t'?'':'bad'}">${o.st=='t'?'✅ Tayyor bo‘ldi '+esc(o.ready||''):'⏳ Jarayonda'}</b></div><div class="acts">${o.st=='t'?btn('st:'+i+':o','Olib ketildi'):btn('st:'+i+':t','Tayyor','main')}${o.st=='t'?btn('msg:'+i,'Xabar matni'):''}</div></div>`).join('')||'<p>Navbatda buyurtma yo‘q.</p>';
+if(tab=='Ro‘yxat'||tab=='Qarzlar'){
+const L=O.map((o,i)=>[o,i]).filter(([o])=>o.grain==cur&&(tab=='Ro‘yxat'||o.fee>o.paid)).reverse();
+h+=L.map(([o,i])=>`<div class="row" data-no="${o.no}" data-q="${esc(o.name+' '+(o.tel||''))}"><div><b>${o.no}. ${esc(o.name)}</b> <small>${esc(o.date)} ${esc(o.tel)}</small>${call(o.tel)}<br><small>Keldi: ${esc(o.date+' '+(o.time||''))}${o.out?', olib ketdi: '+esc(o.out):''}</small><br>${n(o.kg)} kg ${esc(o.grain||'don')}${o.type?', '+esc(T[o.type]):''}: ${n(o.flour)} kg mahsulot, ${n(o.bran)} kg kepak<br>Haq ${n(o.fee)} so‘m ${o.fee>o.paid?`<span class="bad">Qarz ${n(o.fee-o.paid)}</span>`:'(to‘langan)'}</div><div class="acts">${o.fee>o.paid?btn('pay:'+i,'To‘landi'):''}${btn('del:orders:'+i,'O‘chirish')}</div></div>`).join('')||`<p>${tab=='Qarzlar'?'Qarzdor mijoz yo‘q.':'Hali yozuv yo‘q. Birinchi donni “Qabul” bo‘limida kiriting.'}</p>`}
+if(tab=='Xarajat')h+=inp('what','Xarajat nomi (svet, ish haqi, ta’mir)')+inp('cs','Summa, so‘m','number')+btn('cost','Xarajatni saqlash','main')+d.costs.map((c,i)=>c.grain!=cur?'':`<div class="row"><div>${esc(c.what)}<br><small>${esc(c.date+' '+(c.time||''))}</small></div><div>${n(c.sum)} so‘m ${btn('del:costs:'+i,'O‘chirish')}</div></div>`).reverse().join('');
+if(tab=='Hisobot'){const t=today(),f=x=>per=='Hammasi'||(per=='Bugun'?x.date==t:x.date.slice(per=='Shu yil'?6:3)==t.slice(per=='Shu yil'?6:3)),o=M.filter(f),c=C.filter(f),row=(a,b)=>`<div class="row"><span>${a}</span><b>${b}</b></div>`,p=sum(o,x=>x.paid),r=sum(c,x=>x.sum),kg=a=>n(sum(a,x=>x.kg))+' kg';
+h+='<nav>'+['Bugun','Shu oy','Shu yil','Hammasi'].map(x=>btn('per:'+x,x,x==per?'on':'')).join('')+'</nav>'+row('Mijozlar qabuli',o.length+' ta')+row('Jami don',kg(o))+Object.keys(T).map(k=>row(T[k],kg(o.filter(x=>x.type==k)))).join('')+row('Mahsulot chiqdi',n(sum(o,x=>x.flour))+' kg')+row('Kepak chiqdi',n(sum(o,x=>x.bran))+' kg')+row('Xizmat haqi',n(sum(o,x=>x.fee))+' so‘m')+row('To‘langan',n(p)+' so‘m')+row('Qarz',n(sum(o,x=>x.fee-x.paid))+' so‘m')+row('Xarajat',n(r)+' so‘m')+row('Foyda',n(p-r)+' so‘m')}
+if(tab=='Arxiv')h+=O.map((o,i)=>[o,i]).filter(([o])=>o.grain==cur&&o.st=='o').reverse().map(([o,i])=>`<div class="row" data-no="${o.no}" data-q="${esc(o.name+' '+(o.tel||''))}"><div><b>${o.no}. ${esc(o.name)}</b> ${call(o.tel)}<br>${esc(o.tel||'')}<br>Keldi: ${esc(o.date+' '+(o.time||''))}<br>Tayyor: ${esc(o.ready||'vaqti yozilmagan')}<br>Olib ketdi: <b>${esc(o.out||'vaqti yozilmagan')}</b><br>${n(o.kg)} kg, ${esc(T[o.type]||'')}, ${n(o.fee)} so‘m ${o.fee>o.paid?`<span class="bad">Qarz ${n(o.fee-o.paid)}</span>`:'(to‘langan)'}</div><div class="acts">${btn('st:'+i+':t','Qaytarish')}</div></div>`).join('')||'<p>Arxiv hozircha bo‘sh.</p>';
+if(tab=='Hisobot'){const part=(title,from)=>{const keys=[...new Set([...M,...C].map(x=>x.date.slice(from)))].sort((a,b)=>b.split('.').reverse().join('').localeCompare(a.split('.').reverse().join('')));
+return `<h3>${title}</h3>`+keys.map(k=>{const o=M.filter(x=>x.date.slice(from)==k),p=sum(o,x=>x.paid),r=sum(C.filter(x=>x.date.slice(from)==k),x=>x.sum);return `<div class="row"><div><b>${esc(k)}</b><br>${o.length} ta mijoz, ${n(sum(o,x=>x.kg))} kg<br>Tushum ${n(p)}, xarajat ${n(r)}</div><b>Foyda ${n(p-r)}</b></div>`}).join('')};
+h+=part('Oylik hisobot',3)+part('Yillik hisobot',6)}
+if(tab=='Sozlama')h+=Object.entries(T).map(([k,t])=>`<h3>${t}</h3>`+inp('p_'+k,'1 kg uchun xizmat haqi, so‘m','number',d.set[k].p)+inp('u_'+k,'Mahsulot chiqishi, %','number',d.set[k].u)+inp('k_'+k,'Kepak chiqishi, %','number',d.set[k].k)).join('')+btn('set','Sozlamani saqlash','main')+'<h3>+ Yangi bo‘lim (don turi)</h3>'+inp('ng','Nomi, masalan: Arpa')+btn('newg','+ Bo‘lim qo‘shish','main')+'<h3>+ Yangi mahsulot turi</h3>'+inp('nt','Nomi')+inp('ntp','1 kg uchun xizmat haqi, so‘m','number')+inp('ntu','Un chiqishi, %','number')+inp('ntk','Kepak chiqishi, %','number')+btn('newt','+ Tur qo‘shish','main')+`<p>Zaxira nusxa: matnni nusxalab saqlang. Tiklash uchun matnni shu yerga qo‘yib, tugmani bosing.</p><label>Nusxa<textarea id="bk" rows="4">${esc(JSON.stringify(d))}</textarea></label>`+btn('load','Nusxadan tiklash')+'<h3>Parolni o‘zgartirish</h3>'+inp('op','Hozirgi parol','password')+inp('np','Yangi parol','password')+btn('auth','Parolni saqlash','main');
+$('view').innerHTML=h}
+document.addEventListener('input',e=>{const id=e.target.id;if(!['kg','type','un','kp'].includes(id))return;const s=d.set[$('type').value];if(id=='type'){$('un').value=s.u;$('kp').value=s.k}const k=+$('kg').value;$('calc').textContent=`Xizmat haqi: ${n(k*s.p)} so‘m. Un: ${n(k*$('un').value/100)} kg, kepak: ${n(k*$('kp').value/100)} kg.`});
+document.addEventListener('click',e=>{
+const b=e.target.closest('[data-a]');if(!b)return;
+const [a,x,i]=b.dataset.a.split(':'),v=id=>$(id).value.trim();
+if(a=='del'&&!b.dataset.sure){b.dataset.sure=1;b.textContent='Aniqmi?';return}
+note='';
+if(a=='tab')tab=x;
+const stamp=()=>today()+' '+new Date().toLocaleTimeString('ru-RU').slice(0,5);
+if(a=='ready'){d.orders[x].st='t';d.orders[x].ready=stamp()}
+if(a=='per')per=x;
+if(a=='g'){cur=x;tab='Qabul'}
+if(a=='st'){const o=d.orders[x];o.st=i;if(i=='t'&&!o.ready)o.ready=stamp();if(i=='o')o.out=stamp();else delete o.out}
+if(a=='msg'){const o=d.orders[x];alertNote(`Matnni nusxalab ${o.tel||'mijoz'} raqamiga yuboring: Assalomu alaykum, ${o.name}! Buyurtmangiz (${n(o.kg)} kg) tayyor bo‘ldi.${o.fee>o.paid?' Qarz: '+n(o.fee-o.paid)+' so‘m.':''}`);return}
+if(a=='add'){const kg=+v('kg'),pay=+v('pay'),type=v('type'),s=d.set[type],fee=Math.round(kg*s.p),name=v('ism');
+if(!v('ism')||!(kg>0)||pay<0||pay>fee){alertNote('Ism va kg ni kiriting. To‘lov xizmat haqidan oshmasin.');return}
+const un=+v('un'),kp=+v('kp');if(!(un>=0&&kp>=0&&un+kp<=100)){alertNote('Un va kepak foizi jami 100% dan oshmasin.');return}
+const tel=v('tel')=='+998-'?'':v('tel');if(tel&&tel.length!=17){alertNote('Telefon raqamini to‘liq kiriting: +998-xx-xxx-xx-xx');return}
+d.orders.push({no:Math.max(0,...d.orders.filter(o=>o.grain==cur).map(o=>o.no))+1,name,tel,kg,grain:cur,type,fee,paid:pay,flour:kg*un/100,bran:kg*kp/100,date:today(),time:new Date().toLocaleTimeString('ru-RU').slice(0,5),st:'j'});tab='Navbat'}
+if(a=='cost'){if(!v('what')||!(+v('cs')>0)){alertNote('Xarajat nomi va summasini kiriting.');return}d.costs.push({grain:cur,what:v('what'),sum:+v('cs'),date:today(),time:new Date().toLocaleTimeString('ru-RU').slice(0,5)})}
+if(a=='pay')d.orders[x].paid=d.orders[x].fee;
+if(a=='del')d[x].splice(i,1);
+if(a=='set'){const s={};for(const t in T){const p=+v('p_'+t),u=+v('u_'+t),k=+v('k_'+t);if(!(p>=0&&u>=0&&k>=0&&u+k<=100)){alertNote(T[t]+': mahsulot va kepak jami 100% dan oshmasin.');return}s[t]={p,u,k}}d.set={...s,_x:d.set._x||{}}}
+if(a=='load'){try{const s=JSON.parse(v('bk'));if(!Array.isArray(s.orders)||!Array.isArray(s.costs)||!s.set)throw 0;d=s;fix()}catch(err){alertNote('Nusxa matni noto‘g‘ri.');return}}
+if(a=='newg'||a=='newt'){const name=v(a=='newg'?'ng':'nt').replace(/[<>"&:]/g,''),x={types:{},grains:[],...d.set._x},low=name.toLowerCase();
+if(!name||(a=='newg'?G:Object.values(T)).some(y=>y.toLowerCase()==low)){alertNote('Nom kiriting. Bu nom oldin qo‘shilmagan bo‘lsin.');return}
+if(a=='newg')x.grains=[...x.grains,name];else{const p=+v('ntp'),u=+v('ntu'),k=+v('ntk');if(!(p>=0&&u>=0&&k>=0&&u+k<=100)){alertNote('Narx va foizlarni tekshiring: jami 100% dan oshmasin.');return}const key='t'+Date.now();x.types={...x.types,[key]:name};d.set[key]={p,u,k}}
+d.set={...d.set,_x:x}}
+if(a=='auth'){const op=$('op').value,np=$('np').value;if(np.length<8){alertNote('Yangi parol kamida 8 belgi bo‘lsin.');return}
+const u=firebase.auth().currentUser;u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email,op)).then(()=>u.updatePassword(np)).then(()=>{$('op').value=$('np').value='';alertNote('Parol o‘zgartirildi.')}).catch(()=>alertNote('Parol o‘zgarmadi. Hozirgi parolni tekshiring.'));return}
+save();draw()});
+function alertNote(t){let p=$('err');if(!p){p=document.createElement('p');p.id='err';p.className='bad';$('view').prepend(p)}p.textContent=t;p.scrollIntoView({block:'nearest'})}
+draw();
+firebase.initializeApp({apiKey:"AIzaSyAi6-SYk3Fg3MppYZ-bRozKKmCGxQr-Rts",authDomain:"tegirmon-daftari.firebaseapp.com",projectId:"tegirmon-daftari",storageBucket:"tegirmon-daftari.firebasestorage.app",messagingSenderId:"661977613075",appId:"1:661977613075:web:f8e50a9266073d0d9d50e6"});
+const fa=firebase.auth();
+function open_(on){$('gate').hidden=on;document.querySelector('main').hidden=!on}
+let unsub=[];
+function gate(){open_(false);$('gate').innerHTML='<h2>Xush kelibsiz</h2><p>Kabinetga kirish</p>'+inp('lg','Login')+inp('pw','Parol','password')+'<button class="main" id="go">Kirish</button><p class="bad" id="ge"></p>';
+$('go').onclick=()=>{let l=$('lg').value.trim().toLowerCase();if(!l.includes('@'))l+='@tegirmon.uz';
+fa.signInWithEmailAndPassword(l,$('pw').value).catch(e=>{$('ge').textContent=e.code=='auth/network-request-failed'?'Internet yo‘q.':'Login yoki parol noto‘g‘ri.'})}}
+async function start(){open_(false);$('gate').textContent='Yuklanmoqda…';
+try{const base=firebase.firestore();
+const [o,c,st]=await Promise.all([base.collection('orders').get({source:'server'}),base.collection('costs').get({source:'server'}),base.doc('meta/settings').get({source:'server'})]);
+db=base;take('orders',o);take('costs',c);if(st.exists){d.set={...st.data().set};sSet=JSON.stringify(d.set);d.v2=1}fix();
+unsub=['orders','costs'].map(col=>db.collection(col).onSnapshot(sn=>{if(sn.metadata.fromCache)return;take(col,sn);fix();redraw()}));
+draw();open_(true)}catch(e){db=null;$('gate').textContent='Baza ochilmadi ('+(e.code||e.message)+'). Firestore va qoidalarni tekshiring, keyin sahifani qayta oching.'}}
+$('out').onclick=()=>fa.signOut().then(()=>location.reload());
+fa.onAuthStateChanged(u=>u?start():gate());
+</script></body></html>
