@@ -1,3 +1,2 @@
 # Fayzullo
 Tegirmon
-.
